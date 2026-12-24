@@ -403,13 +403,13 @@ fun NumericPinPad(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // PIN Dots indicator
         Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(vertical = 8.dp)
+            modifier = Modifier.padding(vertical = 6.dp)
         ) {
             for (i in 0 until maxLength) {
                 val filled = i < pinValue.length
@@ -433,7 +433,7 @@ fun NumericPinPad(
         // Keypad rows
         rows.forEach { row ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 row.forEach { key ->
@@ -446,7 +446,7 @@ fun NumericPinPad(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                                     modifier = Modifier
-                                        .size(72.dp)
+                                        .size(68.dp)
                                         .testTag("pin_biometric_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -454,12 +454,12 @@ fun NumericPinPad(
                                             imageVector = Icons.Default.Fingerprint,
                                             contentDescription = "Usar huella o rostro",
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(34.dp)
+                                            modifier = Modifier.size(32.dp)
                                         )
                                     }
                                 }
                             } else {
-                                Spacer(modifier = Modifier.size(72.dp))
+                                Spacer(modifier = Modifier.size(68.dp))
                             }
                         }
                         "DEL" -> {
@@ -469,7 +469,7 @@ fun NumericPinPad(
                                 shape = CircleShape,
                                 color = Color.Transparent,
                                 modifier = Modifier
-                                    .size(72.dp)
+                                    .size(68.dp)
                                     .testTag("pin_backspace_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -490,7 +490,7 @@ fun NumericPinPad(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
-                                    .size(72.dp)
+                                    .size(68.dp)
                                     .testTag("pin_digit_$key")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {

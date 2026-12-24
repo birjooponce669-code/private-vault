@@ -146,6 +146,9 @@ private fun PrivateVaultRoot(
 ) {
     val securityState by viewModel.securityState.collectAsStateWithLifecycle()
     val isUnlocked by viewModel.isUnlocked.collectAsStateWithLifecycle()
+    val isSettingUpVault by viewModel.isSettingUpVault.collectAsStateWithLifecycle()
+    val isUnlocking by viewModel.isUnlocking.collectAsStateWithLifecycle()
+    val setupError by viewModel.setupError.collectAsStateWithLifecycle()
     val lockoutRemainingSec by viewModel.lockoutRemainingSec.collectAsStateWithLifecycle()
     val biometricCaps by viewModel.biometricCaps.collectAsStateWithLifecycle()
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -308,12 +311,16 @@ private fun PrivateVaultRoot(
             securityState = securityState,
             biometricCaps = biometricCaps,
             lockoutRemainingSec = lockoutRemainingSec,
+            isSettingUp = isSettingUpVault,
+            isUnlocking = isUnlocking,
+            setupError = setupError,
+            onClearSetupError = { viewModel.clearSetupError() },
             onSetupComplete = { pin, pattern, method, backupPw, enableBio ->
                 viewModel.setupInitialVault(pin, pattern, method, backupPw, enableBio)
             },
-            onAttemptPinUnlock = { viewModel.attemptPinUnlock(it) },
-            onAttemptPatternUnlock = { viewModel.attemptPatternUnlock(it) },
-            onAttemptBackupPasswordUnlock = { viewModel.attemptBackupPasswordUnlock(it) },
+            onAttemptPinUnlock = { pin, cb -> viewModel.attemptPinUnlockAsync(pin, cb) },
+            onAttemptPatternUnlock = { nodes, cb -> viewModel.attemptPatternUnlockAsync(nodes, cb) },
+            onAttemptBackupPasswordUnlock = { pw, cb -> viewModel.attemptBackupPasswordUnlockAsync(pw, cb) },
             onRequestBiometricPrompt = {
                 launchBiometric(
                     title = activity.getString(R.string.biometric_prompt_title),

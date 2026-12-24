@@ -27,8 +27,10 @@ import com.example.security.PrivacyAuditHelper
 import com.example.security.PrivacyAuditReport
 import com.example.security.SecuritySettingsState
 import com.example.security.UnlockMethod
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -185,6 +187,15 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private var lockoutTickerJob: Job? = null
     private var suppressAutoLockUntilMs: Long = 0L
 
+    private val _isSettingUpVault = MutableStateFlow(false)
+    val isSettingUpVault: StateFlow<Boolean> = _isSettingUpVault.asStateFlow()
+
+    private val _isUnlocking = MutableStateFlow(false)
+    val isUnlocking: StateFlow<Boolean> = _isUnlocking.asStateFlow()
+
+    private val _setupError = MutableStateFlow<String?>(null)
+    val setupError: StateFlow<String?> = _setupError.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.seedStarterFoldersIfNeeded { prefs.markFoldersSeeded() }
@@ -238,6 +249,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.logEvent("LOCK", reason) }
     }
 
+    fun clearSetupError() {
+        _setupError.value = null
+    }
+
     fun setupInitialVault(
         pin: String?,
         pattern: List<Int>?,
@@ -245,29 +260,78 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         backupPassword: String?,
         enableBiometric: Boolean
     ) {
-        try {
-            // Force-create master key inside Android Keystore immediately during setup
-            cryptoEngine.masterKey()
-            if (!pin.isNullOrBlank()) {
-                prefs.savePin(pin, setAsActive = unlockMethod == UnlockMethod.PIN)
-            }
-            if (!pattern.isNullOrEmpty()) {
-                prefs.savePattern(pattern, setAsActive = unlockMethod == UnlockMethod.PATTERN)
-            }
-            prefs.setUnlockMethod(unlockMethod)
-            if (!backupPassword.isNullOrBlank()) {
-                prefs.saveBackupPassword(backupPassword)
-            }
-            prefs.setBiometricEnabled(enableBiometric)
-            _securityState.value = prefs.loadState()
-            _isUnlocked.value = true
-            viewModelScope.launch {
+        if (_isSettingUpVault.value) return
+        _isSettingUpVault.value = true
+        _setupError.value = null
+        viewModelScope.launch {
+            try {
+                val updatedState = withContext(Dispatchers.Default) {
+                    // Force-create master key inside Android Keystore on background thread
+                    cryptoEngine.masterKey()
+                    if (!pin.isNullOrBlank()) {
+                        prefs.savePin(pin, setAsActive = unlockMethod == UnlockMethod.PIN)
+                    }
+                    if (!pattern.isNullOrEmpty()) {
+                        prefs.savePattern(pattern, setAsActive = unlockMethod == UnlockMethod.PATTERN)
+                    }
+                    prefs.setUnlockMethod(unlockMethod)
+                    if (!backupPassword.isNullOrBlank()) {
+                        prefs.saveBackupPassword(backupPassword)
+                    }
+                    prefs.setBiometricEnabled(enableBiometric)
+                    prefs.loadState()
+                }
+                _securityState.value = updatedState
+                _isUnlocked.value = true
                 val methodLabel = if (unlockMethod == UnlockMethod.PATTERN) "patrón" else "PIN"
                 repository.logEvent("SETUP", "Bóveda inicializada con AES-256-GCM y $methodLabel")
                 consumePendingSharedUrisIfAny()
+            } catch (e: Exception) {
+                val msg = e.message ?: "No se pudo inicializar el cifrado. Inténtalo de nuevo."
+                _setupError.value = msg
+                emitMessage(msg, isError = true)
+            } finally {
+                _isSettingUpVault.value = false
             }
-        } catch (e: Exception) {
-            emitMessage(e.message ?: "Error al configurar seguridad", isError = true)
+        }
+    }
+
+    fun attemptPinUnlockAsync(pin: String, onResult: (Boolean) -> Unit) {
+        if (_isUnlocking.value) return
+        _isUnlocking.value = true
+        viewModelScope.launch {
+            try {
+                val ok = withContext(Dispatchers.Default) { attemptPinUnlock(pin) }
+                onResult(ok)
+            } finally {
+                _isUnlocking.value = false
+            }
+        }
+    }
+
+    fun attemptPatternUnlockAsync(nodes: List<Int>, onResult: (Boolean) -> Unit) {
+        if (_isUnlocking.value) return
+        _isUnlocking.value = true
+        viewModelScope.launch {
+            try {
+                val ok = withContext(Dispatchers.Default) { attemptPatternUnlock(nodes) }
+                onResult(ok)
+            } finally {
+                _isUnlocking.value = false
+            }
+        }
+    }
+
+    fun attemptBackupPasswordUnlockAsync(password: String, onResult: (Boolean) -> Unit) {
+        if (_isUnlocking.value) return
+        _isUnlocking.value = true
+        viewModelScope.launch {
+            try {
+                val ok = withContext(Dispatchers.Default) { attemptBackupPasswordUnlock(password) }
+                onResult(ok)
+            } finally {
+                _isUnlocking.value = false
+            }
         }
     }
 
@@ -428,24 +492,34 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     // ---------- Settings Mutators ----------
 
     fun updatePin(newPin: String) {
-        try {
-            prefs.savePin(newPin, setAsActive = true)
-            _securityState.value = prefs.loadState()
-            viewModelScope.launch { repository.logEvent("PIN_CHANGE", "PIN de seguridad actualizado (${newPin.length} dígitos)") }
-            emitMessage("PIN actualizado correctamente")
-        } catch (e: Exception) {
-            emitMessage(e.message ?: "PIN inválido", isError = true)
+        viewModelScope.launch {
+            try {
+                val updated = withContext(Dispatchers.Default) {
+                    prefs.savePin(newPin, setAsActive = true)
+                    prefs.loadState()
+                }
+                _securityState.value = updated
+                repository.logEvent("PIN_CHANGE", "PIN de seguridad actualizado (${newPin.length} dígitos)")
+                emitMessage("PIN actualizado correctamente")
+            } catch (e: Exception) {
+                emitMessage(e.message ?: "PIN inválido", isError = true)
+            }
         }
     }
 
     fun updatePattern(nodes: List<Int>) {
-        try {
-            prefs.savePattern(nodes, setAsActive = true)
-            _securityState.value = prefs.loadState()
-            viewModelScope.launch { repository.logEvent("PATTERN_CHANGE", "Patrón de desbloqueo actualizado (${nodes.size} puntos)") }
-            emitMessage("Patrón guardado y activado")
-        } catch (e: Exception) {
-            emitMessage(e.message ?: "Patrón inválido", isError = true)
+        viewModelScope.launch {
+            try {
+                val updated = withContext(Dispatchers.Default) {
+                    prefs.savePattern(nodes, setAsActive = true)
+                    prefs.loadState()
+                }
+                _securityState.value = updated
+                repository.logEvent("PATTERN_CHANGE", "Patrón de desbloqueo actualizado (${nodes.size} puntos)")
+                emitMessage("Patrón guardado y activado")
+            } catch (e: Exception) {
+                emitMessage(e.message ?: "Patrón inválido", isError = true)
+            }
         }
     }
 
@@ -465,13 +539,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateBackupPassword(newPassword: String) {
-        try {
-            prefs.saveBackupPassword(newPassword)
-            _securityState.value = prefs.loadState()
-            viewModelScope.launch { repository.logEvent("BACKUP_PW_SET", "Contraseña de respaldo actualizada") }
-            emitMessage("Contraseña de respaldo guardada")
-        } catch (e: Exception) {
-            emitMessage(e.message ?: "Contraseña inválida", isError = true)
+        viewModelScope.launch {
+            try {
+                val updated = withContext(Dispatchers.Default) {
+                    prefs.saveBackupPassword(newPassword)
+                    prefs.loadState()
+                }
+                _securityState.value = updated
+                repository.logEvent("BACKUP_PW_SET", "Contraseña de respaldo actualizada")
+                emitMessage("Contraseña de respaldo guardada")
+            } catch (e: Exception) {
+                emitMessage(e.message ?: "Contraseña inválida", isError = true)
+            }
         }
     }
 
