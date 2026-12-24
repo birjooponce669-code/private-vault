@@ -1,0 +1,6 @@
+{
+  "name": "Private Vault",
+  "description": "Bóveda privada cifrada con AES-256-GCM y biometría para organizar y proteger fotografías y videos localmente en tu teléfono.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

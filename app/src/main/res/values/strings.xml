@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Private Vault</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_photos">Fotos</string>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_folders">Carpetas</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="action_import">Importar</string>
+    <string name="action_lock">Bloquear</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_confirm">Confirmar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_restore">Restaurar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_export">Exportar</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_move">Mover</string>
+    <string name="action_copy">Copiar</string>
+    <string name="biometric_prompt_title">Desbloquear Private Vault</string>
+    <string name="biometric_prompt_subtitle">Verifica tu identidad para acceder a tu bóveda cifrada</string>
+    <string name="biometric_export_title">Confirmar exportación</string>
+    <string name="biometric_export_subtitle">Autentícate antes de exportar archivos fuera de la bóveda</string>
+    <string name="biometric_use_pin">Usar PIN</string>
+    <string name="error_generic">Ocurrió un error al procesar la operación</string>
+    <string name="error_video_unsupported">Este formato de video no es compatible con el reproductor de este dispositivo.</string>
+    <string name="cd_vault_logo">Escudo de seguridad Private Vault</string>
+    <string name="cd_back">Regresar</string>
+    <string name="cd_favorite">Marcar como favorito</string>
+    <string name="cd_search">Buscar</string>
+    <string name="cd_more_options">Más opciones</string>
+</resources>
