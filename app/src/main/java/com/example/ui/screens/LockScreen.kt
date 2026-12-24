@@ -339,7 +339,7 @@ private fun VaultSetupFlow(
                     onClearSetupError()
                     step = 2
                 },
-                errorMsg = displayError
+                errorMsg = null
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -359,9 +359,9 @@ private fun VaultSetupFlow(
                                 onClearSetupError()
                             },
                             label = { Text("Contraseña de respaldo (opcional)") },
-                            placeholder = { Text("Mínimo 6 caracteres") },
+                            placeholder = { Text("Déjala vacía si no la necesitas") },
                             supportingText = {
-                                Text("Útil si olvidas tu ${if (chosenMethod == UnlockMethod.PIN) "PIN" else "patrón"}.")
+                                Text("No es obligatoria. Solo sirve si algún día olvidas tu ${if (chosenMethod == UnlockMethod.PIN) "PIN" else "patrón"} (mín. 6 caracteres si decides agregarla).")
                             },
                             singleLine = true,
                             enabled = !isSettingUp,
@@ -447,6 +447,22 @@ private fun VaultSetupFlow(
                                 )
                             }
                         }
+                    }
+                }
+
+                AnimatedVisibility(visible = displayError != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = DangerCrimson.copy(alpha = 0.14f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = displayError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DangerCrimson,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
                     }
                 }
 

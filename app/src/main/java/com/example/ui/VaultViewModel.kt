@@ -29,8 +29,10 @@ import com.example.security.SecuritySettingsState
 import com.example.security.UnlockMethod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -265,27 +267,33 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         _setupError.value = null
         viewModelScope.launch {
             try {
-                val updatedState = withContext(Dispatchers.Default) {
-                    // Force-create master key inside Android Keystore on background thread
-                    cryptoEngine.masterKey()
-                    if (!pin.isNullOrBlank()) {
-                        prefs.savePin(pin, setAsActive = unlockMethod == UnlockMethod.PIN)
+                val updatedState = withTimeout(20_000L) {
+                    withContext(Dispatchers.Default) {
+                        // Force-create master key inside Android Keystore on background thread
+                        cryptoEngine.masterKey()
+                        if (!pin.isNullOrBlank()) {
+                            prefs.savePin(pin, setAsActive = unlockMethod == UnlockMethod.PIN)
+                        }
+                        if (!pattern.isNullOrEmpty()) {
+                            prefs.savePattern(pattern, setAsActive = unlockMethod == UnlockMethod.PATTERN)
+                        }
+                        prefs.setUnlockMethod(unlockMethod)
+                        if (!backupPassword.isNullOrBlank()) {
+                            prefs.saveBackupPassword(backupPassword)
+                        }
+                        prefs.setBiometricEnabled(enableBiometric)
+                        prefs.loadState()
                     }
-                    if (!pattern.isNullOrEmpty()) {
-                        prefs.savePattern(pattern, setAsActive = unlockMethod == UnlockMethod.PATTERN)
-                    }
-                    prefs.setUnlockMethod(unlockMethod)
-                    if (!backupPassword.isNullOrBlank()) {
-                        prefs.saveBackupPassword(backupPassword)
-                    }
-                    prefs.setBiometricEnabled(enableBiometric)
-                    prefs.loadState()
                 }
                 _securityState.value = updatedState
                 _isUnlocked.value = true
                 val methodLabel = if (unlockMethod == UnlockMethod.PATTERN) "patrón" else "PIN"
                 repository.logEvent("SETUP", "Bóveda inicializada con AES-256-GCM y $methodLabel")
                 consumePendingSharedUrisIfAny()
+            } catch (_: TimeoutCancellationException) {
+                val msg = "La activación tardó demasiado. Toca 'Activar Private Vault' para reintentar."
+                _setupError.value = msg
+                emitMessage(msg, isError = true)
             } catch (e: Exception) {
                 val msg = e.message ?: "No se pudo inicializar el cifrado. Inténtalo de nuevo."
                 _setupError.value = msg

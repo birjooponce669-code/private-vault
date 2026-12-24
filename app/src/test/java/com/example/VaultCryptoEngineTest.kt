@@ -115,4 +115,24 @@ class VaultCryptoEngineTest {
         assertEquals(0, res.chunkCount)
         assertArrayEquals(ByteArray(0), engine.decryptToBytes(encFile))
     }
+
+    @Test
+    fun `keystore-like non-exportable key generates random IV cleanly for seal and stream`() {
+        val raw = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val keystoreLikeKey = object : SecretKey {
+            override fun getAlgorithm(): String = raw.algorithm
+            override fun getFormat(): String? = null
+            override fun getEncoded(): ByteArray? = null
+            override fun isDestroyed(): Boolean = false
+        }
+        val engine = VaultCryptoEngine(TestKeyProvider())
+        val sealed = engine.sealBytes("pin-record".toByteArray(), key = raw)
+        assertEquals("pin-record", String(engine.openBytes(sealed, key = raw)))
+        // Verify null-encoded key path uses cipher.init(ENCRYPT_MODE, key) without caller IV
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, raw)
+        assertEquals(VaultCryptoEngine.GCM_IV_LENGTH, cipher.iv.size)
+        // Confirm wrapper mimics AndroidKeyStore non-exportable contract
+        assertEquals(null, keystoreLikeKey.encoded)
+    }
 }

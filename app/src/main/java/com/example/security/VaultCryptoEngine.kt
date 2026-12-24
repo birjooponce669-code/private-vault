@@ -90,7 +90,7 @@ class VaultCryptoEngine(
         const val GCM_IV_LENGTH = 12
         const val GCM_TAG_BITS = 128
         const val GCM_TAG_BYTES = 16
-        const val PBKDF2_ITERATIONS = 120_000
+        const val PBKDF2_ITERATIONS = 40_000
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
         fun bytesToHex(bytes: ByteArray): String {
@@ -203,10 +203,8 @@ class VaultCryptoEngine(
                     if (read <= 0) break
 
                     digest.update(buffer, 0, read)
-                    val iv = ByteArray(GCM_IV_LENGTH).also { secureRandom.nextBytes(it) }
+                    val (cipher, iv) = initEncryptCipher(key)
                     val aad = buildAad(fileId, chunkIndex, read, estimatedChunkCount)
-                    val cipher = Cipher.getInstance(TRANSFORMATION)
-                    cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
                     cipher.updateAAD(aad)
                     val encrypted = cipher.doFinal(buffer, 0, read)
 
@@ -381,14 +379,29 @@ class VaultCryptoEngine(
         )
     }
 
+    private fun initEncryptCipher(key: SecretKey): Pair<Cipher, ByteArray> {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        return if (key.encoded == null) {
+            // AndroidKeyStore keys with setRandomizedEncryptionRequired(true) reject caller-provided IVs.
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val iv = cipher.iv
+            if (iv == null || iv.size != GCM_IV_LENGTH) {
+                throw GeneralSecurityException("IV GCM inválido devuelto por Android Keystore")
+            }
+            cipher to iv
+        } else {
+            val iv = ByteArray(GCM_IV_LENGTH).also { secureRandom.nextBytes(it) }
+            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher to iv
+        }
+    }
+
     /**
      * Encrypts a small credential/metadata payload directly with AndroidKeyStore AES-256-GCM.
      * Output format: [12B IV][ciphertext + 16B tag].
      */
     fun sealBytes(plain: ByteArray, key: SecretKey = masterKey()): ByteArray {
-        val iv = ByteArray(GCM_IV_LENGTH).also { secureRandom.nextBytes(it) }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        val (cipher, iv) = initEncryptCipher(key)
         val encrypted = cipher.doFinal(plain)
         val out = ByteArray(GCM_IV_LENGTH + encrypted.size)
         System.arraycopy(iv, 0, out, 0, GCM_IV_LENGTH)
